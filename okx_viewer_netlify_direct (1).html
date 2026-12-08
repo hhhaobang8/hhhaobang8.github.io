@@ -246,7 +246,7 @@
             <button data-v="trade">交易</button>
             <button data-v="other">其他</button>
           </div>
-          <div class="pager"><span class="info" id="fundInfo"></span></div>
+          <div class="pager"><button id="fundPrev">上一页</button><button id="fundNext">下一页</button><span class="info" id="fundInfo"></span></div>
           <div class="twrap"><table>
             <thead><tr><th>来源</th><th>类型</th><th>产品</th><th>币种</th><th>金额变动</th><th>变动后余额</th><th>备注</th><th>时间（北京时间）</th></tr></thead>
             <tbody id="fundBody"></tbody>
@@ -288,7 +288,7 @@
   (function(){
     "use strict";
     var RELAY = "https://fastidious-mermaid-ccddb1.netlify.app/.netlify/functions/relay";
-    var PAGE = 50, ROUND_PAGE = 100;
+    var PAGE = 50, ROUND_PAGE = 100, FUND_PAGE = 500;
     var $ = function(id){ return document.getElementById(id); };
     var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
 
@@ -300,7 +300,7 @@
       fills:[], bills:[], deposits:[], withdrawals:[],
       manualPrincipal:null,
       ordType:"SWAP", ordPage:1, fillType:"SWAP", fillPage:1,
-      fundSrc:"all", fundRange:90, fundType:"all", roundPage:1, rounds:[]
+      fundSrc:"all", fundRange:90, fundType:"all", fundPage:1, roundPage:1, rounds:[]
     };
 
     /* ---------- 工具 ---------- */
@@ -752,13 +752,17 @@
         if (S.fundType !== "all" && r.cls !== S.fundType) return false;
         return true;
       });
-      var rows = "";
-      list.slice(0, 500).forEach(function(r){
+      var pages = Math.max(1, Math.ceil(list.length / FUND_PAGE));
+      if (S.fundPage > pages) S.fundPage = pages;
+      var start = (S.fundPage - 1) * FUND_PAGE, rows = "";
+      list.slice(start, start + FUND_PAGE).forEach(function(r){
         rows += "<tr><td>"+esc(r.srcName)+"</td><td>"+esc(r.type)+"</td><td>"+esc(r.inst)+"</td><td>"+esc(r.ccy)+
           "</td><td>"+moneySpan(r.amt)+"</td><td>"+(r.after != null && r.after !== "" ? fmtNum(r.after) : "—")+"</td><td>"+esc(r.note || "—")+"</td><td>"+fmtBJ(r.ts)+"</td></tr>";
       });
       $("fundBody").innerHTML = rows || emptyRow(8, "这个筛选下没有记录");
-      $("fundInfo").textContent = "共 " + list.length + " 条" + (list.length > 500 ? "（只显示前 500 条）" : "");
+      $("fundInfo").textContent = "第 " + S.fundPage + " / " + pages + " 页，共 " + list.length + " 条";
+      $("fundPrev").disabled = S.fundPage <= 1;
+      $("fundNext").disabled = S.fundPage >= pages;
     }
 
     /* 统计 */
@@ -890,9 +894,9 @@
     }
     segWire("ordSeg", function(v){ S.ordType = v; S.ordPage = 1; renderOrders(); });
     segWire("fillSeg", function(v){ S.fillType = v; S.fillPage = 1; renderFills(); });
-    segWire("fundSrcSeg", function(v){ S.fundSrc = v; renderFunds(); });
-    segWire("fundRangeSeg", function(v){ S.fundRange = Number(v); renderFunds(); });
-    segWire("fundTypeSeg", function(v){ S.fundType = v; renderFunds(); });
+    segWire("fundSrcSeg", function(v){ S.fundSrc = v; S.fundPage = 1; renderFunds(); });
+    segWire("fundRangeSeg", function(v){ S.fundRange = Number(v); S.fundPage = 1; renderFunds(); });
+    segWire("fundTypeSeg", function(v){ S.fundType = v; S.fundPage = 1; renderFunds(); });
 
     $("ordPrev").addEventListener("click", function(){ if (S.ordPage > 1) { S.ordPage--; renderOrders(); } });
     $("ordNext").addEventListener("click", function(){ S.ordPage++; renderOrders(); });
@@ -905,6 +909,8 @@
     });
     $("fillPrev").addEventListener("click", function(){ if (S.fillPage > 1) { S.fillPage--; renderFills(); } });
     $("fillNext").addEventListener("click", function(){ S.fillPage++; renderFills(); });
+    $("fundPrev").addEventListener("click", function(){ if (S.fundPage > 1) { S.fundPage--; renderFunds(); } });
+    $("fundNext").addEventListener("click", function(){ S.fundPage++; renderFunds(); });
     $("roundPrev").addEventListener("click", function(){ if (S.roundPage > 1) { S.roundPage--; renderStats(); } });
     $("roundNext").addEventListener("click", function(){ S.roundPage++; renderStats(); });
 
