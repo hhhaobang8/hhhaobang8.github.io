@@ -83,19 +83,26 @@
   </head>
   <body>
     <h1>OKX 只读查看</h1>
-    <div class="hint">填你自己的只读钥匙（只勾「读取」权限的那把），点连接就能看余额、持仓、挂单和近 3 个月记录。钥匙只保存在这页的内存里，刷新或点断开就清掉，不写入本地存储；查询时钥匙会经你部署的中转 Worker 转发到欧易，中转不保存钥匙。本页只能看，不能下单、撤单、平仓。</div>
+    <div class="hint">打开页面就自动拉取欧易账户的余额、持仓、挂单和近 3 个月记录，刷新页面或点「刷新数据」就能看最新。本页只能看，不能下单、撤单、平仓。</div>
 
     <!-- 连接区 -->
     <div class="card">
-      <label for="apiKey">API Key</label>
-      <input type="text" id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 API Key" />
-      <label for="apiSecret">API Secret</label>
-      <input type="password" id="apiSecret" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 API Secret" />
-      <label for="passphrase">口令（Passphrase）</label>
-      <input type="password" id="passphrase" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="创建钥匙时设的口令" />
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">API Key</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">API Secret</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">口令</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+      </div>
       <div class="row" style="margin-top:14px;">
-        <button class="btn btn-green grow" id="btnConnect">连接并查看</button>
-        <button class="btn btn-danger" id="btnDisconnect">断开并清除钥匙</button>
+        <button class="btn btn-green grow" id="btnConnect">刷新数据</button>
       </div>
       <div id="status"></div>
     </div>
@@ -280,13 +287,12 @@
   <script>
   (function(){
     "use strict";
-    var RELAY = "https://okx-viewer-relay.42066523.workers.dev/";
+    var RELAY = "https://okx-viewer-relay2.42066523.workers.dev/";
     var PAGE = 50, ROUND_PAGE = 100;
     var $ = function(id){ return document.getElementById(id); };
     var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
 
     var S = {
-      key:"", secret:"", pass:"",
       connected:false, loading:false,
       balance:null, totalEq:0, positions:[], pending:[], algos:[],
       orders:{SPOT:[],SWAP:[]},
@@ -359,7 +365,7 @@
       return fetch(RELAY, {
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ apiKey:S.key, apiSecret:S.secret, passphrase:S.pass, method:"GET", path:path, query:buildQuery(params || {}) })
+        body: JSON.stringify({ method:"GET", path:path, query:buildQuery(params || {}) })
       }).then(function(res){
         return res.text().then(function(txt){
           var json = null;
@@ -452,9 +458,10 @@
     }
 
     function connect(){
-      var key = $("apiKey").value.trim(), secret = $("apiSecret").value.trim(), pass = $("passphrase").value;
-      if (!key || !secret || !pass){ setStatus("三个都要填：API Key、API Secret、口令，缺一个都查不了。", "err"); return; }
-      S.key = key; S.secret = secret; S.pass = pass;
+      if (S.loading) return;
+      S.orders = {SPOT:[],SWAP:[]};
+      S.orderCursor = { SPOT:{hAfter:"",hDone:false,aAfter:"",aDone:false}, SWAP:{hAfter:"",hDone:false,aAfter:"",aDone:false} };
+      S.ordPage = 1; S.fillPage = 1; S.roundPage = 1;
       S.loading = true;
       var btn = $("btnConnect"); btn.disabled = true; btn.classList.add("loading"); btn.textContent = "正在拉数据…";
       setStatus("正在连接欧易，先查余额…", "");
@@ -522,7 +529,7 @@
       }).then(function(){
         S.connected = true;
         S.loading = false;
-        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "重新拉一次";
+        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "刷新数据";
         setStatus("拉完了。下面 8 个页签随便看，时间都是北京时间。", "ok");
         $("overviewCard").style.display = "block";
         $("tabs").style.display = "grid";
@@ -530,24 +537,9 @@
         renderAll();
       }).catch(function(err){
         S.loading = false;
-        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "连接并查看";
+        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "刷新数据";
         setStatus("没连上：" + (err && err.message ? err.message : "未知错误"), "err");
       });
-    }
-
-    function disconnect(){
-      S.key = ""; S.secret = ""; S.pass = ""; S.connected = false;
-      S.balance = null; S.totalEq = 0; S.positions = []; S.pending = []; S.algos = [];
-      S.orders = {SPOT:[],SWAP:[]};
-      S.orderCursor = { SPOT:{hAfter:"",hDone:false,aAfter:"",aDone:false}, SWAP:{hAfter:"",hDone:false,aAfter:"",aDone:false} };
-      S.fills = []; S.bills = []; S.deposits = []; S.withdrawals = []; S.rounds = [];
-      S.manualPrincipal = null;
-      $("apiKey").value = ""; $("apiSecret").value = ""; $("passphrase").value = ""; $("manualPrincipal").value = "";
-      $("overviewCard").style.display = "none";
-      $("tabs").style.display = "none";
-      $("panes").style.display = "none";
-      $("btnConnect").textContent = "连接并查看";
-      setStatus("已断开，钥匙和数据都清掉了。", "ok");
     }
 
     /* ---------- 总览 ---------- */
@@ -851,7 +843,7 @@
 
     /* ---------- CSV ---------- */
     function downloadCsv(){
-      if (!S.fills.length){ setStatus("还没有成交数据，先点连接拉数据。", "err"); return; }
+      if (!S.fills.length){ setStatus("还没有成交数据，等数据拉完再试。", "err"); return; }
       var head = ["产品","方向","成交价","成交量","手续费","手续费币种","盈亏","时间（北京时间）","成交ID","订单ID"];
       function cell(v){ var s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
       var lines = [head.join(",")];
@@ -869,7 +861,6 @@
 
     /* ---------- 事件 ---------- */
     $("btnConnect").addEventListener("click", connect);
-    $("btnDisconnect").addEventListener("click", disconnect);
     $("btnRecalc").addEventListener("click", function(){
       var v = $("manualPrincipal").value.trim();
       if (v === "") { S.manualPrincipal = null; }
@@ -916,6 +907,9 @@
     $("fillNext").addEventListener("click", function(){ S.fillPage++; renderFills(); });
     $("roundPrev").addEventListener("click", function(){ if (S.roundPage > 1) { S.roundPage--; renderStats(); } });
     $("roundNext").addEventListener("click", function(){ S.roundPage++; renderStats(); });
+
+    // 打开页面自动拉数据
+    connect();
   })();
   </script>
   </body>
