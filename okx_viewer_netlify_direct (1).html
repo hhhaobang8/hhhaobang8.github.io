@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>OKX 只读查看（直连版）</title>
+    <style>
+      :root{
+        --bg:#0e1116; --panel:#171c24; --panel2:#1e2530; --line:#2b3442;
+        --txt:#eef2f7; --sub:#9fb0c3; --green:#22c55e; --green-d:#16a34a;
+        --red:#f4536a; --win:#2ebd85; --amber:#f0b90b; --blue:#3b82f6;
+      }
+      *{box-sizing:border-box;}
+      html{font-size:16px;}
+      body{margin:0;background:var(--bg);color:var(--txt);
+        font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+        padding:12px 12px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+      button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.75rem;}
+      h1{font-size:1.25rem;margin:4px 0 2px;}
+      .hint{color:var(--sub);font-size:.85rem;line-height:1.5;}
+      .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;}
+      label{display:block;font-size:.9rem;color:var(--sub);margin:10px 0 4px;}
+      input[type="text"],input[type="password"],input[type="number"]{
+        width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+        color:var(--txt);font-size:1rem;padding:10px 12px;outline:none;}
+      input:focus{border-color:var(--blue);}
+      .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;
+        border:1px solid var(--line);background:var(--panel2);color:var(--txt);
+        border-radius:9px;padding:10px 16px;font-size:1rem;cursor:pointer;min-height:2.9rem;}
+      .btn:active{opacity:.85;}
+      .btn-green{background:var(--green-d);border-color:var(--green-d);color:#fff;font-weight:700;}
+      .btn-green.loading{background:var(--amber);border-color:var(--amber);color:#111;}
+      .btn-danger{background:transparent;border-color:var(--red);color:var(--red);}
+      .btn:disabled{opacity:.55;cursor:not-allowed;}
+      .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+      .row .grow{flex:1 1 160px;}
+      #status{margin-top:10px;font-size:.95rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+      #status.err{color:var(--red);}
+      #status.ok{color:var(--win);}
+      /* 总览 */
+      .ov-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 14px;margin-top:6px;}
+      @media(min-width:640px){.ov-grid{grid-template-columns:repeat(4,1fr);}}
+      .ov-item .k{color:var(--sub);font-size:.82rem;}
+      .ov-item .v{font-size:1.12rem;font-weight:700;margin-top:2px;word-break:break-all;}
+      .win{color:var(--win);} .lose{color:var(--red);}
+      /* 页签 */
+      .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 4px;}
+      .tab{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+        border-radius:9px;font-size:1rem;padding:10px 4px;cursor:pointer;min-height:3rem;}
+      .tab.on{background:var(--green-d);border-color:var(--green-d);color:#fff;font-weight:700;}
+      .pane{display:none;} .pane.on{display:block;}
+      .note{background:#232a18;border:1px solid #4a5527;color:#d8e6a0;border-radius:9px;
+        padding:10px 12px;font-size:.92rem;line-height:1.55;margin:10px 0;}
+      /* 筛选大按钮 */
+      .seg{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;}
+      .seg button{flex:1 1 100px;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+        border-radius:9px;font-size:1.02rem;padding:10px;cursor:pointer;min-height:3rem;}
+      .seg button.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;}
+      /* 翻页栏 */
+      .pager{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;}
+      .pager .info{color:var(--sub);font-size:.92rem;}
+      .pager button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+        border-radius:8px;padding:8px 14px;font-size:.98rem;cursor:pointer;min-height:2.75rem;}
+      .pager button:disabled{opacity:.45;cursor:not-allowed;}
+      /* 表格 */
+      .twrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;}
+      table{border-collapse:collapse;width:100%;min-width:560px;font-size:.93rem;}
+      th,td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);}
+      th{background:var(--panel2);color:var(--sub);font-weight:600;position:sticky;top:0;}
+      th:first-child,td:first-child{text-align:left;}
+      tr:last-child td{border-bottom:none;}
+      .empty{padding:22px;text-align:center;color:var(--sub);font-size:.95rem;}
+      .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 14px;}
+      @media(min-width:640px){.stat-grid{grid-template-columns:repeat(4,1fr);}}
+      .recon{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;}
+      .recon .box{background:var(--panel2);border-radius:10px;padding:12px;text-align:center;}
+      .recon .k{color:var(--sub);font-size:.85rem;}
+      .recon .v{font-size:1.15rem;font-weight:700;margin-top:4px;word-break:break-all;}
+      .small{font-size:.85rem;color:var(--sub);line-height:1.6;}
+    </style>
+  </head>
+  <body>
+    <h1>OKX 只读查看</h1>
+    <div class="hint">打开页面就自动拉取欧易账户的余额、持仓、挂单和近 3 个月记录，刷新页面或点「刷新数据」就能看最新。本页只能看，不能下单、撤单、平仓。</div>
+
+    <!-- 连接区 -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">API Key</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">API Secret</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+        <div>
+          <div style="font-size:.85rem;color:var(--sub);">口令</div>
+          <div style="font-family:monospace;letter-spacing:2px;">******</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn btn-green grow" id="btnConnect">刷新数据</button>
+      </div>
+      <div id="status"></div>
+    </div>
+
+    <!-- 账户总览 -->
+    <div class="card" id="overviewCard" style="display:none;">
+      <div style="font-size:1.05rem;font-weight:700;">账户总览</div>
+      <div class="ov-grid">
+        <div class="ov-item"><div class="k">首单日期</div><div class="v" id="ovFirstTrade">—</div></div>
+        <div class="ov-item"><div class="k">首次入金日期</div><div class="v" id="ovFirstDep">—</div></div>
+        <div class="ov-item"><div class="k">原始本金（USDT）</div><div class="v" id="ovPrincipal">—</div></div>
+        <div class="ov-item"><div class="k">后来又加了（USDT）</div><div class="v" id="ovAdded">—</div></div>
+        <div class="ov-item"><div class="k">净入金（USDT）</div><div class="v" id="ovNetDep">—</div></div>
+        <div class="ov-item"><div class="k">现在总权益（USDT）</div><div class="v" id="ovEquity">—</div></div>
+        <div class="ov-item"><div class="k">赚了多少钱（USDT）</div><div class="v" id="ovProfit">—</div></div>
+        <div class="ov-item"><div class="k">回报率</div><div class="v" id="ovReturn">—</div></div>
+      </div>
+      <div class="small" id="ovCounts" style="margin-top:10px;"></div>
+      <div class="row" style="margin-top:10px;">
+        <input type="number" id="manualPrincipal" class="grow" inputmode="decimal" placeholder="手动原始本金（USDT），自动算的不对时填这里" />
+        <button class="btn" id="btnRecalc">按这个重算</button>
+      </div>
+    </div>
+
+    <!-- 页签 -->
+    <div class="tabs" id="tabs" style="display:none;">
+      <button class="tab on" data-tab="balance">余额</button>
+      <button class="tab" data-tab="positions">持仓</button>
+      <button class="tab" data-tab="pending">未成交订单</button>
+      <button class="tab" data-tab="algo">条件单</button>
+      <button class="tab" data-tab="orders">历史订单</button>
+      <button class="tab" data-tab="fills">历史成交</button>
+      <button class="tab" data-tab="funds">资金记录</button>
+      <button class="tab" data-tab="stats">交易统计</button>
+    </div>
+
+    <div id="panes" style="display:none;">
+      <!-- 余额 -->
+      <section class="pane on" id="pane-balance">
+        <div class="card">
+          <div>总权益：<b id="balTotal" style="font-size:1.15rem;">—</b> USDT</div>
+          <div class="twrap" style="margin-top:12px;"><table>
+            <thead><tr><th>币种</th><th>权益</th><th>可用</th><th>冻结</th><th>折合 USDT</th></tr></thead>
+            <tbody id="balBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 持仓 -->
+      <section class="pane" id="pane-positions">
+        <div class="card">
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>数量</th><th>开仓均价</th><th>标记价</th><th>未实现盈亏</th><th>杠杆</th><th>开仓时间（北京时间）</th></tr></thead>
+            <tbody id="posBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 未成交订单 -->
+      <section class="pane" id="pane-pending">
+        <div class="note">这里只显示普通限价单，条件单请看「条件单」页。</div>
+        <div class="card">
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>类型</th><th>委托价</th><th>数量</th><th>已成交</th><th>状态</th><th>时间（北京时间）</th></tr></thead>
+            <tbody id="pendBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 条件单 -->
+      <section class="pane" id="pane-algo">
+        <div class="note">这里是条件单（到价才触发的挂单），和普通限价单不是同一栏；策略买入后挂的止损/止盈单都在这里。</div>
+        <div class="card">
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>类型</th><th>触发价</th><th>委托价</th><th>数量</th><th>状态</th><th>时间（北京时间）</th></tr></thead>
+            <tbody id="algoBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 历史订单 -->
+      <section class="pane" id="pane-orders">
+        <div class="card">
+          <div class="seg" id="ordSeg">
+            <button data-t="SWAP" class="on">合约 SWAP</button>
+            <button data-t="SPOT">现货 SPOT</button>
+          </div>
+          <div class="pager">
+            <button id="ordPrev">上一页</button>
+            <button id="ordNext">下一页</button>
+            <button id="ordMore">加载更多</button>
+            <span class="info" id="ordInfo"></span>
+          </div>
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>类型</th><th>委托价</th><th>成交均价</th><th>数量</th><th>已成交</th><th>状态</th><th>时间（北京时间）</th></tr></thead>
+            <tbody id="ordBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 历史成交 -->
+      <section class="pane" id="pane-fills">
+        <div class="card">
+          <div class="seg" id="fillSeg">
+            <button data-t="SWAP" class="on">合约 SWAP</button>
+            <button data-t="SPOT">现货 SPOT</button>
+          </div>
+          <div class="pager">
+            <button id="fillPrev">上一页</button>
+            <button id="fillNext">下一页</button>
+            <button class="btn btn-green" id="btnCsv" style="min-height:2.75rem;">下载成交 CSV（全部）</button>
+            <span class="info" id="fillInfo"></span>
+          </div>
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>成交价</th><th>成交量</th><th>手续费</th><th>手续费币种</th><th>盈亏</th><th>时间（北京时间）</th><th>成交ID</th><th>订单ID</th></tr></thead>
+            <tbody id="fillBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 资金记录 -->
+      <section class="pane" id="pane-funds">
+        <div class="card">
+          <div class="small">来源</div>
+          <div class="seg" id="fundSrcSeg">
+            <button data-v="all" class="on">全部</button>
+            <button data-v="bill">账单</button>
+            <button data-v="deposit">入金记录</button>
+            <button data-v="withdraw">出金记录</button>
+          </div>
+          <div class="small">时间</div>
+          <div class="seg" id="fundRangeSeg">
+            <button data-v="7">近7天</button>
+            <button data-v="90" class="on">近3个月</button>
+          </div>
+          <div class="small">类型</div>
+          <div class="seg" id="fundTypeSeg">
+            <button data-v="all" class="on">全部</button>
+            <button data-v="funding">资金费</button>
+            <button data-v="transfer">划转</button>
+            <button data-v="trade">交易</button>
+            <button data-v="other">其他</button>
+          </div>
+          <div class="pager"><span class="info" id="fundInfo"></span></div>
+          <div class="twrap"><table>
+            <thead><tr><th>来源</th><th>类型</th><th>产品</th><th>币种</th><th>金额变动</th><th>变动后余额</th><th>备注</th><th>时间（北京时间）</th></tr></thead>
+            <tbody id="fundBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 交易统计 -->
+      <section class="pane" id="pane-stats">
+        <div class="card">
+          <div style="font-weight:700;font-size:1.05rem;">成交统计（只算带盈亏的平仓成交，开仓成交不算）</div>
+          <div class="stat-grid" style="margin-top:12px;" id="statGrid"></div>
+          <div style="font-weight:700;margin-top:18px;">对账</div>
+          <div class="recon">
+            <div class="box"><div class="k">权益盈利</div><div class="v" id="recEquity">—</div></div>
+            <div class="box"><div class="k">成交净盈利</div><div class="v" id="recFills">—</div></div>
+            <div class="box"><div class="k">差额</div><div class="v" id="recDiff">—</div></div>
+          </div>
+          <div class="small" style="margin-top:10px;">权益盈利 = 现在总权益 − 净入金；成交净盈利 = 总盈利 − 总亏损 − 总手续费；两者差 = 未实现盈亏 + 资金费 + 3个月以外的成交（如有）。</div>
+        </div>
+        <div class="card">
+          <div style="font-weight:700;font-size:1.05rem;">每轮交易（同一币、同方向的连续成交算一轮）</div>
+          <div class="pager">
+            <button id="roundPrev">上一页</button>
+            <button id="roundNext">下一页</button>
+            <span class="info" id="roundInfo"></span>
+          </div>
+          <div class="twrap"><table>
+            <thead><tr><th>产品</th><th>方向</th><th>开仓时间（北京时间）</th><th>平仓时间（北京时间）</th><th>盈亏</th><th>手续费</th><th>笔数</th></tr></thead>
+            <tbody id="roundBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="hint" style="margin-top:14px;">只读查看页：不会下单、不会撤单、不会平仓。所有时间均为北京时间。</div>
+
+  <script>
+  (function(){
+    "use strict";
+    var RELAY = "https://fastidious-mermaid-ccddb1.netlify.app/.netlify/functions/relay";
+    var PAGE = 50, ROUND_PAGE = 100;
+    var $ = function(id){ return document.getElementById(id); };
+    var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+
+    var S = {
+      connected:false, loading:false,
+      balance:null, totalEq:0, positions:[], pending:[], algos:[],
+      orders:{SPOT:[],SWAP:[]},
+      orderCursor:{ SPOT:{hAfter:"",hDone:false,aAfter:"",aDone:false}, SWAP:{hAfter:"",hDone:false,aAfter:"",aDone:false} },
+      fills:[], bills:[], deposits:[], withdrawals:[],
+      manualPrincipal:null,
+      ordType:"SWAP", ordPage:1, fillType:"SWAP", fillPage:1,
+      fundSrc:"all", fundRange:90, fundType:"all", roundPage:1, rounds:[]
+    };
+
+    /* ---------- 工具 ---------- */
+    function n(x){ var v = parseFloat(x); return isNaN(v) ? 0 : v; }
+    function trimNum(v, maxDec){
+      if (v === 0) return "0";
+      var s = v.toFixed(maxDec == null ? 8 : maxDec);
+      if (s.indexOf(".") >= 0) s = s.replace(/0+$/,"").replace(/\.$/,"");
+      return s;
+    }
+    function fmtNum(x){ return trimNum(n(x), 8); }
+    function fmtMoney(x){
+      var v = n(x);
+      return v.toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
+    }
+    function cls(v){ return v > 0 ? "win" : (v < 0 ? "lose" : ""); }
+    function moneySpan(x){ var v = n(x); return '<span class="'+cls(v)+'">'+fmtMoney(v)+"</span>"; }
+    function pad2(v){ return (v < 10 ? "0" : "") + v; }
+    // 内部用毫秒原值，只在显示时 +8 小时转北京时间
+    function fmtBJ(ts){
+      var ms = Number(ts); if (!ms) return "—";
+      var d = new Date(ms + 8*3600*1000);
+      return d.getUTCFullYear()+"-"+pad2(d.getUTCMonth()+1)+"-"+pad2(d.getUTCDate())+" "+
+             pad2(d.getUTCHours())+":"+pad2(d.getUTCMinutes())+":"+pad2(d.getUTCSeconds());
+    }
+    function fmtBJDate(ts){
+      var ms = Number(ts); if (!ms) return "—";
+      var d = new Date(ms + 8*3600*1000);
+      return d.getUTCFullYear()+"-"+pad2(d.getUTCMonth()+1)+"-"+pad2(d.getUTCDate());
+    }
+    function esc(s){
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+        return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+      });
+    }
+    function setStatus(txt, kind){
+      var el = $("status"); el.textContent = txt || ""; el.className = kind || "";
+    }
+    function translateErr(code, msg){
+      var c = String(code || "");
+      if (c === "50111") return "API Key 不正确或不存在，请检查钥匙有没有复制完整、是不是这一把。";
+      if (c === "50110") return "口令（Passphrase）不对，请填创建这把钥匙时设的那个口令。";
+      if (c === "50119") return "这把钥匙设了 IP 白名单，中转服务器的 IP 不在白名单里，所以查不了。把白名单去掉、或把中转 IP 加进去再试。";
+      if (c === "50113") return "签名不对，一般是 API Secret 填错了，请检查 Secret 有没有复制完整。";
+      if (c === "50102") return "时间对不上（请求时间偏差太大），稍等一下再点一次连接。";
+      if (c === "50011") return "查得太频繁被欧易限速了，等一分钟再试。";
+      if (c === "50001" || c === "50002") return "欧易那边暂时忙，稍等一下再试。";
+      if (c === "51000") return "参数不对：" + (msg || "");
+      return "欧易返回错误（码 " + (c || "?") + "）：" + (msg || "未知错误") + "。检查一下钥匙再试。";
+    }
+
+    /* ---------- 中转请求 ---------- */
+    function buildQuery(params){
+      var parts = [];
+      for (var k in params){
+        if (params[k] === "" || params[k] == null) continue;
+        parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(String(params[k])));
+      }
+      return parts.join("&");
+    }
+    function okx(path, params){
+      return fetch(RELAY, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ method:"GET", path:path, query:buildQuery(params || {}) })
+      }).then(function(res){
+        return res.text().then(function(txt){
+          var json = null;
+          try { json = JSON.parse(txt); } catch(e) { json = null; }
+          if (!json) throw new Error("中转没返回正常数据（状态 " + res.status + "），稍等一下再试。");
+          if (String(json.code) !== "0") throw new Error(translateErr(json.code, json.msg));
+          return json.data || [];
+        });
+      }).catch(function(err){
+        if (err && err.message && /[\u4e00-\u9fff]/.test(err.message)) throw err;
+        throw new Error("连不上中转服务器，请检查网络再试。");
+      });
+    }
+    // 通用翻页：一直拉到不够 100 条为止
+    function fetchAll(path, baseParams, cursorName, getCursor, maxPages, onPage){
+      var all = [], after = "", page = 0;
+      function next(){
+        var p = {}; for (var k in baseParams) p[k] = baseParams[k];
+        p.limit = "100"; if (after) p[cursorName] = after;
+        return okx(path, p).then(function(data){
+          page++;
+          for (var i = 0; i < data.length; i++) all.push(data[i]);
+          if (onPage) onPage(page, all.length);
+          if (data.length < 100 || page >= maxPages) return all;
+          var c = getCursor(data[data.length - 1]);
+          if (!c || c === after) return all;
+          after = c;
+          return sleep(200).then(next);
+        });
+      }
+      return next().then(function(){ return all; });
+    }
+
+    /* ---------- 方向 ---------- */
+    function sideCn(side){ return side === "buy" ? "买入" : (side === "sell" ? "卖出" : (side || "—")); }
+    function fillDir(f){
+      if (f.posSide === "long") return "多头·" + sideCn(f.side);
+      if (f.posSide === "short") return "空头·" + sideCn(f.side);
+      return sideCn(f.side);
+    }
+    function posDir(p){
+      if (p.posSide === "long") return "多头";
+      if (p.posSide === "short") return "空头";
+      return n(p.pos) >= 0 ? "多头" : "空头";
+    }
+    function isClosingFill(f){
+      if (n(f.fillPnl) !== 0) return true;
+      if (f.instId && f.instId.indexOf("-SWAP") > 0){
+        if (f.posSide === "long" && f.side === "sell") return true;
+        if (f.posSide === "short" && f.side === "buy") return true;
+      }
+      return false;
+    }
+
+    /* ---------- 数据加载 ---------- */
+    function loadOrdersMore(instType){
+      var cur = S.orderCursor[instType], seen = {}, i;
+      for (i = 0; i < S.orders[instType].length; i++) seen[S.orders[instType][i].ordId] = 1;
+      var jobs = [];
+      if (!cur.hDone){
+        jobs.push(fetchAll("/api/v5/trade/orders-history", {instType:instType}, "after", function(it){ return it.ordId; }, 10)
+          .then(function(rows){
+            cur.hDone = true;
+            rows.forEach(function(r){ if (!seen[r.ordId]) { seen[r.ordId] = 1; S.orders[instType].push(r); } });
+          }).catch(function(){ cur.hDone = true; }));
+      }
+      if (!cur.aDone){
+        var startAfter = cur.aAfter;
+        jobs.push((function(){
+          var all = [], after = startAfter, page = 0;
+          function next(){
+            var p = {instType:instType, limit:"100"}; if (after) p.after = after;
+            return okx("/api/v5/trade/orders-history-archive", p).then(function(data){
+              page++;
+              data.forEach(function(r){ all.push(r); });
+              if (data.length) cur.aAfter = data[data.length-1].ordId;
+              if (data.length < 100 || page >= 5) { if (data.length < 100) cur.aDone = true; return all; }
+              after = cur.aAfter;
+              return sleep(250).then(next);
+            }).catch(function(){ cur.aDone = true; return all; });
+          }
+          return next();
+        })().then(function(rows){
+          rows.forEach(function(r){ if (!seen[r.ordId]) { seen[r.ordId] = 1; S.orders[instType].push(r); } });
+        }));
+      }
+      return Promise.all(jobs).then(function(){
+        S.orders[instType].sort(function(a,b){ return Number(b.cTime) - Number(a.cTime); });
+      });
+    }
+
+    function connect(){
+      if (S.loading) return;
+      S.orders = {SPOT:[],SWAP:[]};
+      S.orderCursor = { SPOT:{hAfter:"",hDone:false,aAfter:"",aDone:false}, SWAP:{hAfter:"",hDone:false,aAfter:"",aDone:false} };
+      S.ordPage = 1; S.fillPage = 1; S.roundPage = 1;
+      S.loading = true;
+      var btn = $("btnConnect"); btn.disabled = true; btn.classList.add("loading"); btn.textContent = "正在拉数据…";
+      setStatus("正在连接欧易，先查余额…", "");
+
+      var now = Date.now(), begin90 = now - 90*24*3600*1000;
+
+      okx("/api/v5/account/balance", {}).then(function(data){
+        S.balance = data && data[0] ? data[0] : null;
+        S.totalEq = S.balance ? n(S.balance.totalEq) : 0;
+        setStatus("余额拉到了，正在查持仓和挂单…", "");
+        return Promise.all([
+          okx("/api/v5/account/positions", {}).catch(function(){ return []; }),
+          Promise.all(["SWAP","SPOT"].map(function(t){
+            return okx("/api/v5/trade/orders-pending", {instType:t}).catch(function(){ return []; });
+          })).then(function(rs){ var out = []; rs.forEach(function(r){ out = out.concat(r); }); return out; }),
+          // 条件单：3 种 ordType × 合约/现货，按 algoId 去重
+          (function(){
+            var types = ["trigger","conditional","oco"], jobs = [];
+            types.forEach(function(ot){ ["SWAP","SPOT"].forEach(function(it){
+              jobs.push(okx("/api/v5/trade/orders-algo-pending", {instType:it, ordType:ot}).catch(function(){ return []; }));
+            }); });
+            return Promise.all(jobs).then(function(rs){
+              var seen = {}, out = [];
+              rs.forEach(function(r){ r.forEach(function(a){ if (a.algoId && !seen[a.algoId]) { seen[a.algoId] = 1; out.push(a); } }); });
+              out.sort(function(a,b){ return Number(b.cTime) - Number(a.cTime); });
+              return out;
+            });
+          })()
+        ]);
+      }).then(function(rs){
+        S.positions = (rs[0] || []).filter(function(p){ return n(p.pos) !== 0; });
+        S.pending = rs[1] || [];
+        S.algos = rs[2] || [];
+        setStatus("持仓和挂单拉到了，正在拉近 3 个月成交（页数多的话要等一会儿）…", "");
+        return Promise.all(["SWAP","SPOT"].map(function(t){
+          return fetchAll("/api/v5/trade/fills-history",
+            {instType:t, begin:String(begin90), end:String(now)},
+            "after", function(it){ return it.billId; }, 100,
+            function(pg, total){ setStatus("正在拉成交：" + t + " 第 " + pg + " 页，已拉 " + total + " 条…", ""); });
+        }));
+      }).then(function(rs){
+        var seen = {}, out = [];
+        rs.forEach(function(r){ r.forEach(function(f){
+          var id = f.billId || (f.tradeId + "|" + f.ordId);
+          if (!seen[id]) { seen[id] = 1; out.push(f); }
+        }); });
+        out.sort(function(a,b){ return Number(a.ts) - Number(b.ts); });
+        S.fills = out;
+        setStatus("成交拉到 " + out.length + " 条，正在拉账单和出入金…", "");
+        return Promise.all([
+          fetchAll("/api/v5/account/bills-archive", {begin:String(begin90), end:String(now)}, "after", function(it){ return it.billId; }, 100).catch(function(){ return []; }),
+          okx("/api/v5/account/bills", {}).catch(function(){ return []; }),
+          fetchAll("/api/v5/asset/deposit-history", {}, "after", function(it){ return it.ts; }, 20).catch(function(){ return []; }),
+          fetchAll("/api/v5/asset/withdrawal-history", {}, "after", function(it){ return it.ts; }, 20).catch(function(){ return []; })
+        ]);
+      }).then(function(rs){
+        var seen = {}, bills = [];
+        (rs[0].concat(rs[1])).forEach(function(b){ if (b.billId && !seen[b.billId]) { seen[b.billId] = 1; bills.push(b); } });
+        bills.sort(function(a,b){ return Number(b.ts) - Number(a.ts); });
+        S.bills = bills;
+        S.deposits = rs[2] || [];
+        S.withdrawals = rs[3] || [];
+        setStatus("账单拉到了，正在拉历史订单…", "");
+        return Promise.all([loadOrdersMore("SWAP"), loadOrdersMore("SPOT")]);
+      }).then(function(){
+        S.connected = true;
+        S.loading = false;
+        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "刷新数据";
+        setStatus("拉完了。下面 8 个页签随便看，时间都是北京时间。", "ok");
+        $("overviewCard").style.display = "block";
+        $("tabs").style.display = "grid";
+        $("panes").style.display = "block";
+        renderAll();
+      }).catch(function(err){
+        S.loading = false;
+        btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "刷新数据";
+        setStatus("没连上：" + (err && err.message ? err.message : "未知错误"), "err");
+      });
+    }
+
+    /* ---------- 总览 ---------- */
+    // 照电脑版 v4：入账/出账从账单和入金/出金记录两边一起算，只算 USDT。
+    // 入账：入金记录的 USDT + 账单 type 1 划转 / 6 保证金划转 / 15 入金中 balChg 为正的；
+    // 出账：出金记录的 USDT + 账单 type 1/6 中 balChg 为负的 + type 14 提现中 balChg 为负的。
+    // 账单金额用 balChg（余额变动），没有 balChg 时退回用 bal。
+    function calcFunds(){
+      var inList = [], outList = [], billInCount = 0;
+      S.deposits.forEach(function(d){
+        if (d.ccy === "USDT" && n(d.amt) > 0) inList.push({ ts:Number(d.ts) || 0, amt:n(d.amt) });
+      });
+      S.withdrawals.forEach(function(w){
+        if (w.ccy === "USDT" && n(w.amt) > 0) outList.push({ ts:Number(w.ts) || 0, amt:n(w.amt) });
+      });
+      S.bills.forEach(function(b){
+        if (b.ccy !== "USDT") return;
+        var t = String(b.type || "");
+        var raw = (b.balChg != null && b.balChg !== "") ? b.balChg : b.bal;
+        var v = n(raw);
+        if ((t === "1" || t === "6" || t === "15") && v > 0){
+          inList.push({ ts:Number(b.ts) || 0, amt:v });
+          billInCount++;
+        } else if ((t === "1" || t === "6" || t === "14") && v < 0){
+          outList.push({ ts:Number(b.ts) || 0, amt:-v });
+        }
+      });
+      inList.sort(function(a,b){ return a.ts - b.ts; });
+      outList.sort(function(a,b){ return a.ts - b.ts; });
+      var totalIn = 0, totalOut = 0;
+      inList.forEach(function(x){ totalIn += x.amt; });
+      outList.forEach(function(x){ totalOut += x.amt; });
+      var firstInTs = inList.length ? inList[0].ts : 0;
+      // 原始本金：最早一笔入账那天（北京时间）的入账合计，和 v4 按首日汇总一致；
+      // 只有一笔入账时就是那一笔的金额。
+      var autoPrincipal = 0;
+      if (firstInTs){
+        var firstDay = fmtBJDate(firstInTs);
+        inList.forEach(function(x){ if (fmtBJDate(x.ts) === firstDay) autoPrincipal += x.amt; });
+      }
+      return {
+        inList:inList, outList:outList, billInCount:billInCount,
+        totalIn:totalIn, totalOut:totalOut, net:totalIn - totalOut,
+        firstInTs:firstInTs, autoPrincipal:autoPrincipal,
+        later:totalIn - autoPrincipal
+      };
+    }
+    function netDeposit(){
+      var f = calcFunds();
+      return { dep:f.totalIn, wd:f.totalOut, net:f.net, billInCount:f.billInCount };
+    }
+    function renderOverview(){
+      var f = calcFunds();
+      var firstTrade = S.fills.length ? Number(S.fills[0].ts) : 0;
+      var firstDep = f.firstInTs;
+      var principal, added, net;
+      if (S.manualPrincipal != null && S.manualPrincipal > 0){
+        // 手动备用口径同 v4：本金换成手填数，净入金 = 手填本金 + 后来加的 − 出账
+        principal = S.manualPrincipal;
+        added = f.later;
+        net = S.manualPrincipal + f.later - f.totalOut;
+      } else if (S.manualPrincipal != null){
+        principal = S.manualPrincipal;
+        added = f.later;
+        net = f.net;
+      } else {
+        principal = f.autoPrincipal;
+        added = f.later;
+        net = f.net;
+      }
+      var profit = S.totalEq - net;
+      var ret = net > 0 ? (profit / net * 100) : null;
+      $("ovFirstTrade").textContent = firstTrade ? fmtBJDate(firstTrade) : "—";
+      $("ovFirstDep").textContent = firstDep ? fmtBJDate(firstDep) : "—";
+      $("ovPrincipal").textContent = fmtMoney(principal);
+      $("ovAdded").textContent = fmtMoney(added);
+      $("ovNetDep").textContent = fmtMoney(net);
+      $("ovEquity").textContent = fmtMoney(S.totalEq);
+      var pe = $("ovProfit"); pe.textContent = fmtMoney(profit); pe.className = "v " + cls(profit);
+      var re = $("ovReturn"); re.textContent = ret == null ? "—" : trimNum(ret, 2) + "%"; re.className = "v " + cls(profit);
+      $("ovCounts").textContent = "拉到成交 " + S.fills.length + " 条、账单 " + S.bills.length + " 条、入金记录 " + S.deposits.length + " 条、账单划转入账 " + f.billInCount + " 条、出金记录 " + S.withdrawals.length + " 条。按近3个月能拉到的数据算；净入金只统计 USDT 的入账减出账。";
+    }
+
+    /* ---------- 各页签渲染 ---------- */
+    function emptyRow(cols, txt){ return '<tr><td colspan="'+cols+'"><div class="empty">'+esc(txt)+"</div></td></tr>"; }
+
+    function renderBalance(){
+      $("balTotal").textContent = fmtMoney(S.totalEq);
+      var rows = "";
+      var details = S.balance && S.balance.details ? S.balance.details : [];
+      details.filter(function(d){ return n(d.eq) !== 0; }).forEach(function(d){
+        rows += "<tr><td>"+esc(d.ccy)+"</td><td>"+fmtNum(d.eq)+"</td><td>"+fmtNum(d.availBal)+"</td><td>"+fmtNum(d.frozenBal)+"</td><td>"+fmtMoney(d.eqUsd)+"</td></tr>";
+      });
+      $("balBody").innerHTML = rows || emptyRow(5, "没有余额数据");
+    }
+    function renderPositions(){
+      var rows = "";
+      S.positions.forEach(function(p){
+        rows += "<tr><td>"+esc(p.instId)+"</td><td>"+esc(posDir(p))+"</td><td>"+fmtNum(p.pos)+"</td><td>"+fmtNum(p.avgPx)+
+          "</td><td>"+fmtNum(p.markPx)+"</td><td>"+moneySpan(p.upl)+"</td><td>"+esc(p.lever || "—")+"</td><td>"+fmtBJ(p.cTime)+"</td></tr>";
+      });
+      $("posBody").innerHTML = rows || emptyRow(8, "现在没有持仓");
+    }
+    function ordState(s){
+      var m = {live:"未成交", partially_filled:"部分成交", filled:"已成交", canceled:"已撤单", mmp_canceled:"已撤单"};
+      return m[s] || (s || "—");
+    }
+    function renderPending(){
+      var rows = "";
+      S.pending.slice().sort(function(a,b){ return Number(b.cTime)-Number(a.cTime); }).forEach(function(o){
+        rows += "<tr><td>"+esc(o.instId)+"</td><td>"+esc(sideCn(o.side))+"</td><td>"+esc(o.ordType || "—")+"</td><td>"+fmtNum(o.px)+
+          "</td><td>"+fmtNum(o.sz)+"</td><td>"+fmtNum(o.accFillSz)+"</td><td>"+esc(ordState(o.state))+"</td><td>"+fmtBJ(o.cTime)+"</td></tr>";
+      });
+      $("pendBody").innerHTML = rows || emptyRow(8, "现在没有未成交的普通限价单");
+    }
+    function algoType(a){
+      var hasTp = n(a.tpTriggerPx) > 0, hasSl = n(a.slTriggerPx) > 0;
+      if (hasTp && hasSl) return "止盈+止损";
+      if (hasSl) return "止损";
+      if (hasTp) return "止盈";
+      if (a.ordType === "trigger") return "计划委托";
+      if (a.ordType === "oco") return "止盈+止损";
+      return "条件单";
+    }
+    function renderAlgos(){
+      var rows = "";
+      S.algos.forEach(function(a){
+        var trig = [], px = [];
+        if (n(a.tpTriggerPx) > 0) { trig.push("止盈 " + fmtNum(a.tpTriggerPx)); px.push(fmtNum(a.tpOrdPx)); }
+        if (n(a.slTriggerPx) > 0) { trig.push("止损 " + fmtNum(a.slTriggerPx)); px.push(fmtNum(a.slOrdPx)); }
+        if (!trig.length && n(a.triggerPx) > 0) { trig.push(fmtNum(a.triggerPx)); px.push(fmtNum(a.ordPx)); }
+        var dir = a.posSide === "long" ? "多头·" + sideCn(a.side) : (a.posSide === "short" ? "空头·" + sideCn(a.side) : sideCn(a.side));
+        rows += "<tr><td>"+esc(a.instId)+"</td><td>"+esc(dir)+"</td><td>"+esc(algoType(a))+"</td><td>"+esc(trig.join(" / ") || "—")+
+          "</td><td>"+esc(px.join(" / ") || "—")+"</td><td>"+fmtNum(a.sz)+"</td><td>"+esc(ordState(a.state))+"</td><td>"+fmtBJ(a.cTime)+"</td></tr>";
+      });
+      $("algoBody").innerHTML = rows || emptyRow(8, "现在没有条件单");
+    }
+    function renderOrders(){
+      var list = S.orders[S.ordType];
+      var pages = Math.max(1, Math.ceil(list.length / PAGE));
+      if (S.ordPage > pages) S.ordPage = pages;
+      var start = (S.ordPage - 1) * PAGE, rows = "";
+      list.slice(start, start + PAGE).forEach(function(o){
+        var dir = o.posSide === "long" ? "多头·" + sideCn(o.side) : (o.posSide === "short" ? "空头·" + sideCn(o.side) : sideCn(o.side));
+        rows += "<tr><td>"+esc(o.instId)+"</td><td>"+esc(dir)+"</td><td>"+esc(o.ordType || "—")+"</td><td>"+fmtNum(o.px)+"</td><td>"+fmtNum(o.avgPx)+
+          "</td><td>"+fmtNum(o.sz)+"</td><td>"+fmtNum(o.accFillSz)+"</td><td>"+esc(ordState(o.state))+"</td><td>"+fmtBJ(o.cTime)+"</td></tr>";
+      });
+      $("ordBody").innerHTML = rows || emptyRow(9, "没有拉到历史订单，点「加载更多」再拉一段");
+      $("ordInfo").textContent = "第 " + S.ordPage + " / " + pages + " 页，已拉 " + list.length + " 条";
+      $("ordPrev").disabled = S.ordPage <= 1;
+      $("ordNext").disabled = S.ordPage >= pages;
+    }
+    function fillsOfType(){
+      return S.fills.filter(function(f){ return (f.instId || "").indexOf("-" + S.fillType) > 0; })
+                     .slice().sort(function(a,b){ return Number(b.ts) - Number(a.ts); });
+    }
+    function renderFills(){
+      var list = fillsOfType();
+      var pages = Math.max(1, Math.ceil(list.length / PAGE));
+      if (S.fillPage > pages) S.fillPage = pages;
+      var start = (S.fillPage - 1) * PAGE, rows = "";
+      list.slice(start, start + PAGE).forEach(function(f){
+        rows += "<tr><td>"+esc(f.instId)+"</td><td>"+esc(fillDir(f))+"</td><td>"+fmtNum(f.fillPx)+"</td><td>"+fmtNum(f.fillSz)+
+          "</td><td>"+fmtNum(f.fee)+"</td><td>"+esc(f.feeCcy || "—")+"</td><td>"+moneySpan(f.fillPnl)+"</td><td>"+fmtBJ(f.ts)+
+          "</td><td>"+esc(f.tradeId || "—")+"</td><td>"+esc(f.ordId || "—")+"</td></tr>";
+      });
+      $("fillBody").innerHTML = rows || emptyRow(10, "没有拉到成交");
+      $("fillInfo").textContent = "第 " + S.fillPage + " / " + pages + " 页，这类共 " + list.length + " 条（全部成交 " + S.fills.length + " 条，CSV 导全部）";
+      $("fillPrev").disabled = S.fillPage <= 1;
+      $("fillNext").disabled = S.fillPage >= pages;
+    }
+
+    /* 资金记录 */
+    function billClass(b){
+      var st = String(b.subType || ""), t = String(b.type || "");
+      if (st === "173" || st === "174" || t === "8") return "funding";
+      if (t === "1") return "transfer";
+      if (t === "2" || t === "3") return "trade";
+      return "other";
+    }
+    function billTypeName(b){
+      var st = String(b.subType || ""), t = String(b.type || "");
+      if (st === "173") return "资金费（付）";
+      if (st === "174") return "资金费（收）";
+      var m = {"1":"划转","2":"交易","3":"交割","4":"自动换币","5":"利息","6":"强平","7":"保证金","8":"资金费","9":"自动赚币","11":"扣款","28":"系统冲正"};
+      return (m[t] || "其他") + (st ? "（" + st + "）" : "");
+    }
+    function fundRows(){
+      var rows = [];
+      S.bills.forEach(function(b){
+        rows.push({src:"bill", srcName:"账单", type:billTypeName(b), cls:billClass(b), inst:b.instId || "—", ccy:b.ccy || "—",
+                   amt:n(b.bal), after:(b.balance != null && b.balance !== "" ? b.balance : null), note:b.notes || "", ts:Number(b.ts)});
+      });
+      S.deposits.forEach(function(d){
+        rows.push({src:"deposit", srcName:"入金记录", type:"入金", cls:"transfer", inst:"—", ccy:d.ccy || "—",
+                   amt:n(d.amt), after:null, note:(d.state === "2" ? "已到账" : "状态 " + (d.state || "")), ts:Number(d.ts)});
+      });
+      S.withdrawals.forEach(function(w){
+        rows.push({src:"withdraw", srcName:"出金记录", type:"出金", cls:"transfer", inst:"—", ccy:w.ccy || "—",
+                   amt:-Math.abs(n(w.amt)), after:null, note:"状态 " + (w.state || ""), ts:Number(w.ts)});
+      });
+      rows.sort(function(a,b){ return b.ts - a.ts; });
+      return rows;
+    }
+    function renderFunds(){
+      var cutoff = Date.now() - S.fundRange*24*3600*1000;
+      var list = fundRows().filter(function(r){
+        if (r.ts && r.ts < cutoff) return false;
+        if (S.fundSrc !== "all" && r.src !== S.fundSrc) return false;
+        if (S.fundType !== "all" && r.cls !== S.fundType) return false;
+        return true;
+      });
+      var rows = "";
+      list.slice(0, 500).forEach(function(r){
+        rows += "<tr><td>"+esc(r.srcName)+"</td><td>"+esc(r.type)+"</td><td>"+esc(r.inst)+"</td><td>"+esc(r.ccy)+
+          "</td><td>"+moneySpan(r.amt)+"</td><td>"+(r.after != null && r.after !== "" ? fmtNum(r.after) : "—")+"</td><td>"+esc(r.note || "—")+"</td><td>"+fmtBJ(r.ts)+"</td></tr>";
+      });
+      $("fundBody").innerHTML = rows || emptyRow(8, "这个筛选下没有记录");
+      $("fundInfo").textContent = "共 " + list.length + " 条" + (list.length > 500 ? "（只显示前 500 条）" : "");
+    }
+
+    /* 统计 */
+    function computeStats(){
+      var closing = S.fills.filter(function(f){ return isClosingFill(f); });
+      var win = 0, loss = 0, flat = 0, grossWin = 0, grossLoss = 0, fee = 0;
+      closing.forEach(function(f){
+        var p = n(f.fillPnl);
+        if (p > 0) { win++; grossWin += p; }
+        else if (p < 0) { loss++; grossLoss += Math.abs(p); }
+        else { flat++; }
+      });
+      S.fills.forEach(function(f){ fee += Math.abs(n(f.fee)); });
+      return { total: closing.length, win:win, loss:loss, flat:flat, grossWin:grossWin, grossLoss:grossLoss, fee:fee,
+               winRate: (win + loss) > 0 ? win / (win + loss) * 100 : 0,
+               avgWin: win ? grossWin / win : 0, avgLoss: loss ? grossLoss / loss : 0 };
+    }
+    function buildRounds(){
+      var asc = S.fills.slice().sort(function(a,b){ return Number(a.ts) - Number(b.ts); });
+      var open = {}, rounds = [];
+      asc.forEach(function(f){
+        var dirKey = f.posSide === "long" || f.posSide === "short" ? f.posSide : f.side;
+        var key = f.instId + "|" + dirKey;
+        var r = open[key];
+        var closing = isClosingFill(f);
+        if (!r || (r.hasClose && !closing)){
+          r = { inst:f.instId, dir:dirKey, posSide:f.posSide, openTs:Number(f.ts), closeTs:0, pnl:0, fee:0, count:0, hasClose:false };
+          open[key] = r; rounds.push(r);
+        }
+        r.pnl += n(f.fillPnl);
+        r.fee += Math.abs(n(f.fee));
+        r.count++;
+        if (closing) {
+          if (n(f.fillPnl) !== 0) { r.closeTs = Number(f.ts); r.hasClose = true; }
+          else if (!r.closeTs) { r.closeTs = Number(f.ts); r.hasClose = true; }
+        }
+      });
+      rounds.sort(function(a,b){ return b.openTs - a.openTs; });
+      return rounds;
+    }
+    function renderStats(){
+      var st = computeStats();
+      var items = [
+        ["总笔数（平仓）", String(st.total)], ["赢笔", String(st.win)], ["亏笔", String(st.loss)], ["平笔", String(st.flat)],
+        ["胜率", trimNum(st.winRate, 2) + "%"],
+        ["总盈利", "+" + fmtMoney(st.grossWin)], ["总亏损", "−" + fmtMoney(st.grossLoss)],
+        ["平均赢", fmtMoney(st.avgWin)], ["平均亏", fmtMoney(st.avgLoss)],
+        ["盈亏比", st.avgLoss > 0 ? trimNum(st.avgWin / st.avgLoss, 2) : "—"],
+        ["盈利因子", st.grossLoss > 0 ? trimNum(st.grossWin / st.grossLoss, 2) : "—"],
+        ["总手续费", fmtMoney(st.fee)]
+      ];
+      $("statGrid").innerHTML = items.map(function(it){
+        return '<div class="ov-item"><div class="k">'+esc(it[0])+'</div><div class="v">'+esc(it[1])+"</div></div>";
+      }).join("");
+      var nd = netDeposit();
+      var eqProfit = S.totalEq - nd.net;
+      var fillNet = st.grossWin - st.grossLoss - st.fee;
+      var diff = eqProfit - fillNet;
+      var e1 = $("recEquity"); e1.textContent = fmtMoney(eqProfit); e1.className = "v " + cls(eqProfit);
+      var e2 = $("recFills"); e2.textContent = fmtMoney(fillNet); e2.className = "v " + cls(fillNet);
+      var e3 = $("recDiff"); e3.textContent = fmtMoney(diff); e3.className = "v " + cls(diff);
+      // 每轮交易
+      S.rounds = buildRounds();
+      var pages = Math.max(1, Math.ceil(S.rounds.length / ROUND_PAGE));
+      if (S.roundPage > pages) S.roundPage = pages;
+      var start = (S.roundPage - 1) * ROUND_PAGE, rows = "";
+      S.rounds.slice(start, start + ROUND_PAGE).forEach(function(r){
+        var dir = r.posSide === "long" ? "多头" : (r.posSide === "short" ? "空头" : (r.dir === "buy" ? "买入" : "卖出"));
+        rows += "<tr><td>"+esc(r.inst)+"</td><td>"+esc(dir)+"</td><td>"+fmtBJ(r.openTs)+"</td><td>"+
+          (r.hasClose ? fmtBJ(r.closeTs) : "— 未平")+"</td><td>"+moneySpan(r.pnl)+"</td><td>"+fmtMoney(r.fee)+"</td><td>"+r.count+"</td></tr>";
+      });
+      $("roundBody").innerHTML = rows || emptyRow(7, "没有成交，算不出轮次");
+      $("roundInfo").textContent = "第 " + S.roundPage + " / " + pages + " 页，共 " + S.rounds.length + " 轮";
+      $("roundPrev").disabled = S.roundPage <= 1;
+      $("roundNext").disabled = S.roundPage >= pages;
+    }
+
+    function renderAll(){
+      renderOverview(); renderBalance(); renderPositions(); renderPending();
+      renderAlgos(); renderOrders(); renderFills(); renderFunds(); renderStats();
+    }
+
+    /* ---------- CSV ---------- */
+    function downloadCsv(){
+      if (!S.fills.length){ setStatus("还没有成交数据，等数据拉完再试。", "err"); return; }
+      var head = ["产品","方向","成交价","成交量","手续费","手续费币种","盈亏","时间（北京时间）","成交ID","订单ID"];
+      function cell(v){ var s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
+      var lines = [head.join(",")];
+      S.fills.slice().sort(function(a,b){ return Number(a.ts) - Number(b.ts); }).forEach(function(f){
+        lines.push([f.instId, fillDir(f), fmtNum(f.fillPx), fmtNum(f.fillSz), fmtNum(f.fee), f.feeCcy || "", fmtNum(f.fillPnl), fmtBJ(f.ts), f.tradeId || "", f.ordId || ""].map(cell).join(","));
+      });
+      var blob = new Blob(["\uFEFF" + lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = "okx_fills.csv";
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 3000);
+    }
+
+    /* ---------- 事件 ---------- */
+    $("btnConnect").addEventListener("click", connect);
+    $("btnRecalc").addEventListener("click", function(){
+      var v = $("manualPrincipal").value.trim();
+      if (v === "") { S.manualPrincipal = null; }
+      else { var num = parseFloat(v); if (isNaN(num)) { setStatus("原始本金要填数字。", "err"); return; } S.manualPrincipal = num; }
+      renderOverview(); renderStats();
+      setStatus("已按你填的原始本金重算总览。", "ok");
+    });
+    $("btnCsv").addEventListener("click", downloadCsv);
+
+    var tabs = document.querySelectorAll("#tabs .tab");
+    tabs.forEach(function(t){
+      t.addEventListener("click", function(){
+        tabs.forEach(function(x){ x.classList.remove("on"); });
+        t.classList.add("on");
+        document.querySelectorAll(".pane").forEach(function(p){ p.classList.remove("on"); });
+        $("pane-" + t.getAttribute("data-tab")).classList.add("on");
+      });
+    });
+    function segWire(id, fn){
+      var box = $(id);
+      box.querySelectorAll("button").forEach(function(b){
+        b.addEventListener("click", function(){
+          box.querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
+          b.classList.add("on"); fn(b.getAttribute("data-t") || b.getAttribute("data-v"));
+        });
+      });
+    }
+    segWire("ordSeg", function(v){ S.ordType = v; S.ordPage = 1; renderOrders(); });
+    segWire("fillSeg", function(v){ S.fillType = v; S.fillPage = 1; renderFills(); });
+    segWire("fundSrcSeg", function(v){ S.fundSrc = v; renderFunds(); });
+    segWire("fundRangeSeg", function(v){ S.fundRange = Number(v); renderFunds(); });
+    segWire("fundTypeSeg", function(v){ S.fundType = v; renderFunds(); });
+
+    $("ordPrev").addEventListener("click", function(){ if (S.ordPage > 1) { S.ordPage--; renderOrders(); } });
+    $("ordNext").addEventListener("click", function(){ S.ordPage++; renderOrders(); });
+    $("ordMore").addEventListener("click", function(){
+      if (!S.connected || S.loading) return;
+      var btn = $("ordMore"); btn.disabled = true; btn.textContent = "正在拉…";
+      loadOrdersMore(S.ordType).then(function(){
+        btn.disabled = false; btn.textContent = "加载更多"; renderOrders();
+      }).catch(function(){ btn.disabled = false; btn.textContent = "加载更多"; });
+    });
+    $("fillPrev").addEventListener("click", function(){ if (S.fillPage > 1) { S.fillPage--; renderFills(); } });
+    $("fillNext").addEventListener("click", function(){ S.fillPage++; renderFills(); });
+    $("roundPrev").addEventListener("click", function(){ if (S.roundPage > 1) { S.roundPage--; renderStats(); } });
+    $("roundNext").addEventListener("click", function(){ S.roundPage++; renderStats(); });
+
+    // 打开页面自动拉数据
+    connect();
+  })();
+  </script>
+  </body>
+</html>
